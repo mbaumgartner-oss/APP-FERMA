@@ -1,5 +1,13 @@
 APP FERMA - Carga de fases (exportar, imprimir y subir)
 Versión 0.12 · 01/12/2026 · La mantiene MB
+(0.12 - actualización del 01/12 a la tarde. Para tomarla, cerrá la app y volvé a abrirla:
+       - Subir reconoce el reporte de submateriales o de peso por su contenido, igual que Exportar. Antes, si en
+         "Elegir reportes para esta obra" se usaba otra plantilla (ej. "NSM_REPORTE DE PARTES Y CLASIFICACION"),
+         Subir frenaba con "Falta el reporte de submateriales" (678Z, fases 71 a 75). Ya no hace falta renombrarlo.
+       - Si un archivo de la fase se renombró después de pasar a control pero el contenido es el mismo, la subida
+         ya no frena (lo informa como RENOMBRADO). Si el contenido cambió, sigue frenando como antes.
+       - Exportar: si Tekla todavía dice "ocupada con otra macro" justo después de otra, la app espera hasta 20 s
+         antes de frenar.)
 (0.12: - Carpetas del servidor escritas distinto: si 3-INGENIERÍA, CONSTRUCTIVOS, SUBMATERIALES, TIPICOS, PDF, CNC,
          etc. tienen otros espacios, tildes, guiones o mayúsculas (ej. "CO NSTRUCTIVOS"), la app las encuentra
          igual y lo avisa en el plan. Antes decía "Encontré 0 carpetas CONSTRUCTIVOS" o creaba otra carpeta al lado.

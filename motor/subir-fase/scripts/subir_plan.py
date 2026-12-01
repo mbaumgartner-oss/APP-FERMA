@@ -191,6 +191,7 @@ def ejecutar_plan(plan, c, pestana=None, secuencia=None, libro="real", ejecutar=
         out.append("- Sin manifiesto (fase exportada a mano): no se pudo comparar con lo que vio el checker.")
     elif not manifiesto.hay_diferencias(man):
         out.append(f"- Igual a lo que pasó a control el {man['fecha']} ({man['usuario']}).")
+        out += [f"  - Renombrado, mismo contenido: {x}" for x in man.get("renombrados", [])]
     else:
         out.append("- **Cambios aceptados por el modelador** (`--acepto-cambios`):")
         out += ["  " + x for x in manifiesto.texto(man, limite=1000)]

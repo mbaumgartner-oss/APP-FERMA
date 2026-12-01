@@ -95,11 +95,26 @@ def verificar(fase_dir):
         elif os.path.getsize(p) != info.get("bytes") or _huella(p) != info.get("sha256"):
             cambiados.append(rel)
     nuevos = sorted(set(ahora) - set(antes))
+    # (2026-12-01, 678Z) Renombrado sin cambiar el contenido (mismo sha256): no es un cambio, no frena; se informa.
+    renombrados = []
+    if faltan and nuevos:
+        por_huella = {}
+        for rel in nuevos:
+            por_huella.setdefault((os.path.getsize(ahora[rel]), _huella(ahora[rel])), []).append(rel)
+        for rel in list(faltan):
+            info = antes[rel]
+            cand = por_huella.get((info.get("bytes"), info.get("sha256")))
+            if cand:
+                nuevo = cand.pop(0)
+                faltan.remove(rel)
+                nuevos.remove(nuevo)
+                renombrados.append(f"{rel} -> {nuevo}")
     return {"fecha": m.get("fecha"), "usuario": m.get("usuario"),
-            "cambiados": cambiados, "faltan": faltan, "nuevos": nuevos}
+            "cambiados": cambiados, "faltan": faltan, "nuevos": nuevos, "renombrados": renombrados}
 
 
 def hay_diferencias(r):
+    """Renombrados (mismo contenido) no cuentan como diferencia."""
     return bool(r and (r["cambiados"] or r["faltan"] or r["nuevos"]))
 
 
@@ -123,8 +138,9 @@ def texto(r, limite=15):
     """Líneas legibles para mostrar al usuario."""
     out = [f"Manifiesto del {r['fecha']} ({r['usuario']}), cuando la fase pasó a control:"]
     for k, t in (("cambiados", "CAMBIÓ después de pasar a control"), ("faltan", "YA NO ESTÁ"),
-                 ("nuevos", "NUEVO, no estaba cuando pasó a control")):
-        if r[k]:
+                 ("nuevos", "NUEVO, no estaba cuando pasó a control"),
+                 ("renombrados", "RENOMBRADO, mismo contenido (no frena)")):
+        if r.get(k):
             out.append(f"  {t} ({len(r[k])}):")
             out += [f"    - {x}" for x in r[k][:limite]]
             if len(r[k]) > limite:

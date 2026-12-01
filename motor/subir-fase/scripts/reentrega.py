@@ -54,8 +54,9 @@ def base_pieza(nombre):
     return re.sub(r"_\d+$", "", os.path.splitext(nombre)[0])
 
 
-def tipo_reporte(nombre):
-    return tipo_de(nombre) if nombre.lower().endswith((".xls", ".xlsx")) else None
+def tipo_reporte(nombre, carpeta=None):
+    """Por el nombre y, si no alcanza y se da la carpeta, por el contenido (plan_obra.tipo_de, 2026-12-01)."""
+    return tipo_de(nombre, carpeta) if nombre.lower().endswith((".xls", ".xlsx")) else None
 
 
 def nombre_obs(carpeta_obs, nombre, hoy):
@@ -150,11 +151,11 @@ def controlar_entrega(f, obra, NN):
     if tip_mal:
         add(AVISO, "TIP-01", f"Típico con nombre fuera de regla (<tipo>{f.letra}<n>).", tip_mal)
     # Reportes: se aceptan con nombre final o con el de la plantilla de Tekla; al subir se renombran
-    rep_mal = [a for a in f.reportes if not tipo_reporte(a)]
+    rep_mal = [a for a in f.reportes if not tipo_reporte(a, f.origen)]
     if rep_mal:
         add(ERROR, "REP-01", "Reporte de tipo no reconocido (submateriales, peso/conjuntos, bulones, tuercas).", rep_mal)
     # Strumis: cualquier nombre (ej. STRUMIS.bswx); al subir toma el nombre de la entrada siguiente
-    tipos = [tipo_reporte(a) for a in f.reportes if tipo_reporte(a)]
+    tipos = [tipo_reporte(a, f.origen) for a in f.reportes if tipo_reporte(a, f.origen)]
     dobles = sorted({t for t in tipos if tipos.count(t) > 1})
     if dobles:
         add(ERROR, "RE-10", "Hay más de un reporte del mismo tipo en la reentrega.", dobles)
@@ -235,7 +236,7 @@ def _main():
     f = fase_desde_zona(rd, obra, n)
     # export tal como sale de Tekla: reportes con nombre de plantilla (ej. FMA_LISTADO_CONJUNTOS...) y STRUMIS\*.bswx
     for x in list(f.otros):
-        if tipo_reporte(x):
+        if tipo_reporte(x, rd):
             f.otros.remove(x)
             f.reportes.append(x)
     f.strumis += [os.path.join("STRUMIS", x) for x in archivos(os.path.join(rd, "STRUMIS"), ".bswx")]
@@ -276,7 +277,7 @@ def _main():
         for viejo in archivos(car):
             if tipo_reporte(viejo) == t and pat_fase.search(viejo):
                 srv_reps.setdefault(t, []).append((car, viejo))
-    entregados_t = {tipo_reporte(x): x for x in f.reportes}
+    entregados_t = {tipo_reporte(x, rd): x for x in f.reportes}
     faltan_rep = sorted(t for t in srv_reps if t not in entregados_t)
     if faltan_rep:
         print("BLOQUEADO: en toda reentrega van TODOS los reportes de la fase. Faltan:")

@@ -41,13 +41,60 @@ TIPOS = [
     ("BUL_TALLER", ["BULONES", "TALLER"], "REPORTE DE BULONES TALLER", ("BULONES",)),
     ("BUL_OBRA", ["BULONES"], "REPORTE DE BULONES OBRA", ("BULONES",)),
 ]
+TIPO_TEXTO = {t[0]: t[2] for t in TIPOS}
 
 
-def tipo_de(nombre):
+def tipo_de(nombre, carpeta=None):
+    """Tipo de reporte (SUB, PESO, TUERCAS, BUL_TALLER, BUL_OBRA) por el nombre. Si el nombre no lo dice y se da la
+    carpeta, se mira el CONTENIDO, igual que Exportar (exportar_fase.tipo_csv): así un reporte elegido a mano con
+    otro nombre (ej. "NSM_REPORTE DE PARTES Y CLASIFICACION (1).xlsx" en la 678Z, 2026-12-01) se reconoce."""
     u = norm(nombre)
     for clave, palabras, _, _ in TIPOS:
         if all(p in u for p in palabras):
             return clave
+    return tipo_por_contenido(os.path.join(carpeta, nombre)) if carpeta else None
+
+
+def _tipo_encabezado(celdas):
+    """'SUB' (Marca + Miembro) o 'PESO' (Código + P.TOTAL) según las celdas de una fila de encabezado."""
+    c = {re.sub(r"[^A-Z]", "", unicodedata.normalize("NFKD", x or "").encode("ascii", "ignore").decode().upper())
+         for x in celdas}
+    if "CODIGO" in c and "PTOTAL" in c:
+        return "PESO"
+    if "MARCA" in c and "MIEMBRO" in c:
+        return "SUB"
+    return None
+
+
+def tipo_por_contenido(ruta):
+    """(2026-12-01) Tipo de un reporte por su encabezado. Mira el .csv con el mismo nombre (Exportar deja los dos) y,
+    si no está, el propio .xlsx. Solo reconoce SUB y PESO (los de bulones se reconocen por el nombre)."""
+    base = os.path.splitext(ruta)[0]
+    csv = base + ".csv"
+    if os.path.isfile(csv):
+        try:
+            with open(csv, encoding="cp1252", errors="replace") as f:
+                for i, linea in enumerate(f):
+                    if i > 40:
+                        break
+                    t = ";" in linea and _tipo_encabezado(linea.split(";"))
+                    if t:
+                        return t
+        except OSError:
+            pass
+    if ruta.lower().endswith(".xlsx") and os.path.isfile(ruta):
+        try:
+            from openpyxl import load_workbook
+            wb = load_workbook(ruta, read_only=True, data_only=True)
+            try:
+                for fila in wb.worksheets[0].iter_rows(max_row=40, values_only=True):
+                    t = _tipo_encabezado([str(x) for x in fila if x is not None])
+                    if t:
+                        return t
+            finally:
+                wb.close()
+        except Exception:   # xlsx dañado o sin openpyxl: queda sin tipo, como antes
+            pass
     return None
 
 
@@ -345,10 +392,12 @@ def armar(obra, n, fd, c, categoria=None, pestana=None, libro="real"):
             if not x.lower().endswith(("_log.txt", ".bswx")) and x.lower() != "_fase.json":
                 excluidos.append(f"{x} (no es de ningún tipo)")
             continue
-        t = tipo_de(x)
+        t = tipo_de(x, fd)
         if not t:
             avisos.append(f"Reporte sin tipo reconocido, no se sube: {x}")
             continue
+        if not tipo_de(x):
+            avisos.append(f"{x}: el nombre no dice el tipo; por el contenido es {TIPO_TEXTO[t]}.")
         if t in vistos:
             errores.append(f"Dos reportes del mismo tipo: {vistos[t]} y {x}")
             continue
