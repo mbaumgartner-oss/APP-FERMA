@@ -404,6 +404,14 @@ def _main():
         avisos.append("Sin comparación del reporte de peso: los típicos eliminados no se detectan; indicarlos con --retirar.")
     if solo_plano:
         avisos.append(f"Cambio solo de plano confirmado por el modelador (RE-09): {', '.join(solo_plano)}")
+    # (2026-11-30) carpetas del servidor escritas distinto: si se usó una igual (espacios, tildes) se avisa;
+    # si hay una que parece mal escrita, se frena (no se crea otra al lado).
+    avisos += [x for x in srv.conv.avisos if x not in avisos]
+    if srv.conv.errores:
+        print("BLOQUEADO: revisar las carpetas de la obra en el servidor:")
+        for e in srv.conv.errores:
+            print("   ", e)
+        return 1
 
     # ---- 3. ejecutar
     movidos, copiados = [], []

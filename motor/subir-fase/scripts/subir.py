@@ -150,9 +150,11 @@ def _main():
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    tips = [os.path.basename(d) for _, d in r["plan"] if d.startswith(os.path.join("TIPICOS", ""))
+    # (2026-11-30) la carpeta puede estar escrita distinto en el servidor (ej. "SUB MATERIALES"): se compara la clave
+    primera = lambda d: plan_obra.clave_nombre(d.split(os.sep, 1)[0])  # noqa: E731
+    tips = [os.path.basename(d) for _, d in r["plan"] if primera(d) == "TIPICOS"
             and d.lower().endswith((".pdf", ".dxf"))]
-    if not any(d.startswith(os.path.join("SUBMATERIALES", "")) for _, d in r["plan"]) and tips:
+    if not any(primera(d) == "SUBMATERIALES" for _, d in r["plan"]) and tips:
         if all(re.match(r"^CFZ", t, re.I) for t in tips):
             # (2026-11-21) Correas Z (CFZ): no llevan submateriales ni CNC. No se pregunta.
             print("Correas Z (CFZ): fase solo de típicos, sin submateriales ni CNC.")

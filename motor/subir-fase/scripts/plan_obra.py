@@ -20,9 +20,11 @@ Uso:
 Código de salida: 0 plan listo · 1 errores (no se arma el plan) · 2 uso
 """
 import argparse
+import difflib
 import os
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from control_fase import PREFIJOS_COMPRADOS, PREFIJOS_SIN_CNC, archivos, dir_entrada, norm, subcarpeta_fase  # noqa: E402
@@ -58,6 +60,39 @@ def subdirs(p):
     return sorted(d for d in os.listdir(p) if os.path.isdir(os.path.join(p, d))) if os.path.isdir(p) else []
 
 
+def clave_nombre(texto):
+    """Nombre de carpeta para comparar: sin tildes, sin espacios, guiones ni signos, en mayúsculas
+    ('CO NSTRUCTIVOS', '3 - Ingeniería' y 'Sub-Materiales' quedan igual que el nombre bien escrito)."""
+    t = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
+    return re.sub(r"[^A-Z0-9]", "", t.upper())
+
+
+def buscar_carpeta(padre, nombre):
+    """(2026-11-30) Carpeta 'nombre' dentro de 'padre', aunque esté escrita distinto. Devuelve (real, aviso, error):
+    - existe tal cual -> (nombre, None, None)
+    - escrita con otros espacios, tildes, guiones o mayúsculas -> (la que existe, aviso, None)
+    - no existe, pero hay una parecida (una letra de más, de menos o cambiada) -> (nombre, None, error): NO se adivina
+      y NO se crea otra al lado; se frena para que la renombren.
+    - no existe ni hay parecidas -> (nombre, None, None): es nueva (se crea con el nombre bien escrito)."""
+    if os.path.isdir(os.path.join(padre, nombre)):
+        return nombre, None, None
+    hijos = subdirs(padre)
+    k = clave_nombre(nombre)
+    iguales = [d for d in hijos if clave_nombre(d) == k]
+    if len(iguales) == 1:
+        return iguales[0], f"{os.path.join(padre, iguales[0])}: está escrita distinto de '{nombre}'; se usa esa.", None
+    if len(iguales) > 1:
+        return nombre, None, (f"En {padre} hay varias carpetas que podrían ser '{nombre}' ({', '.join(iguales)}). "
+                              "Dejá una sola o avisá a MB.")
+    parecidas = [d for d in hijos if not re.search(r"OBS|VIEJ|BACKUP|COPIA", clave_nombre(d))
+                 and abs(len(clave_nombre(d)) - len(k)) <= 2
+                 and difflib.SequenceMatcher(None, clave_nombre(d), k).ratio() >= 0.8]
+    if parecidas:
+        return nombre, None, (f"En {padre} la carpeta '{parecidas[0]}' parece '{nombre}' mal escrita. "
+                              f"Renombrala a '{nombre}' o avisá a MB. No se crea otra carpeta al lado.")
+    return nombre, None, None
+
+
 # Carpeta de letra de obra (obras con varias letras, ej. 670: "670U", "670K - TEKLA", "670K TEKLA", "678Z").
 LETRA_RE = re.compile(r"^(\d+[A-Z]+)(?=$|[\s_\-])", re.I)
 
@@ -78,15 +113,28 @@ class Convencion:
         self.c, self.obra = c, obra
         self.avisos, self.errores = [], []
         self.nuevas_letra = []          # carpetas de letra que hay que crear (no existen todavía)
-        self.pl_sub = "DXF" if os.path.isdir(os.path.join(c, "SUBMATERIALES", "DXF")) and not \
-            os.path.isdir(os.path.join(c, "SUBMATERIALES", "PDF")) else "PDF"
-        self.pl_tip = "DXF" if os.path.isdir(os.path.join(c, "TIPICOS", "DXF")) and not \
-            os.path.isdir(os.path.join(c, "TIPICOS", "PDF")) else "PDF"
-        self.bulones = "BULONES" if os.path.isdir(os.path.join(c, "BULONES")) else "REPORTE DE BULONES"
+        self._nombres = {}              # (padre, nombre) -> nombre real en el servidor (ver buscar_carpeta)
+        self.modo_letra = None
+        r = self._abs                   # ruta absoluta con los nombres reales de las carpetas
+        self.pl_sub = "DXF" if os.path.isdir(r("SUBMATERIALES", "DXF")) and not \
+            os.path.isdir(r("SUBMATERIALES", "PDF")) else "PDF"
+        self.pl_tip = "DXF" if os.path.isdir(r("TIPICOS", "DXF")) and not \
+            os.path.isdir(r("TIPICOS", "PDF")) else "PDF"
+        # (2026-11-30) la carpeta de bulones tiene varios nombres en el servidor: BULONES, REPORTE DE BULONES,
+        # REPORTE BULONES, REPORTES DE BULONES, REPORTES BULONES (32 obras). Se usa la que tenga la obra.
+        bul = [d for d in subdirs(c) if re.fullmatch(r"(REPORTES?(DE)?)?BULONES", clave_nombre(d))]
+        if os.path.isdir(os.path.join(c, "BULONES")):
+            self.bulones = "BULONES"
+        elif len(bul) == 1:
+            self.bulones = bul[0]
+        elif bul:
+            self.bulones = bul[0]
+            self.errores.append(f"En {c} hay varias carpetas de bulones ({', '.join(bul)}). Dejá una sola o avisá a MB.")
+        else:
+            self.bulones = "REPORTE DE BULONES"
         # ¿Obra con varias letras? Las carpetas de letra pueden ir ANTES (TIPICOS\678Z\PDF) o DESPUÉS (TIPICOS\PDF\670U)
-        antes = carpetas_letra(os.path.join(c, "SUBMATERIALES")) + carpetas_letra(os.path.join(c, "TIPICOS"))
-        despues = carpetas_letra(os.path.join(c, "SUBMATERIALES", self.pl_sub)) + \
-            carpetas_letra(os.path.join(c, "TIPICOS", self.pl_tip))
+        antes = carpetas_letra(r("SUBMATERIALES")) + carpetas_letra(r("TIPICOS"))
+        despues = carpetas_letra(r("SUBMATERIALES", self.pl_sub)) + carpetas_letra(r("TIPICOS", self.pl_tip))
         self.modo_letra = "antes" if antes else ("despues" if despues else None)
         self.multi = self.modo_letra is not None
         if self.multi:
@@ -96,7 +144,7 @@ class Convencion:
                 for L in self._letras_de(base):
                     fases += subdirs(os.path.join(c, self._unir(base, L)))
         else:
-            fases = subdirs(os.path.join(c, "SUBMATERIALES", self.pl_sub)) + subdirs(os.path.join(c, "TIPICOS", self.pl_tip))
+            fases = subdirs(r("SUBMATERIALES", self.pl_sub)) + subdirs(r("TIPICOS", self.pl_tip))
         # (2026-11-14, pedido del usuario) Las carpetas de fase nuevas llevan SIEMPRE la categoría ("FASE 46 - CAT").
         # De la obra solo se copia si el número va con cero adelante (FASE 05) o no (FASE 5).
         nums = [m.group(1) for m in (FASE_DIR_RE.match(d) for d in fases) if m]
@@ -136,16 +184,39 @@ class Convencion:
             if self.str_patron:
                 break
 
+    # ---- nombres reales de las carpetas (2026-11-30: tolera espacios, tildes, guiones; frena si parece mal escrita)
+    def _real(self, base, dentro=()):
+        """Partes de base (ej. ('SUBMATERIALES','PDF')) con el nombre que tienen en el servidor, buscando cada una
+        dentro de la anterior (empezando en CONSTRUCTIVOS\\<dentro>)."""
+        partes = list(dentro)
+        for nombre in base:
+            padre = os.path.join(self.c, *partes)
+            if (padre, nombre) not in self._nombres:
+                real, aviso, error = buscar_carpeta(padre, nombre)
+                self._nombres[(padre, nombre)] = real
+                if aviso and aviso not in self.avisos:
+                    self.avisos.append(aviso)
+                if error and error not in self.errores:
+                    self.errores.append(error)
+            partes.append(self._nombres[(padre, nombre)])
+        return tuple(partes[len(dentro):])
+
+    def _abs(self, *base):
+        return os.path.join(self.c, *self._real(base))
+
     # ---- carpetas de letra
     def _unir(self, base, L):
         base = tuple(base)
         if self.modo_letra == "antes" and len(base) > 1:
-            return os.path.join(base[0], L, *base[1:])
-        return os.path.join(*base, L)
+            b0 = self._real(base[:1])
+            return os.path.join(*b0, L, *self._real(base[1:], dentro=b0 + (L,)))
+        return os.path.join(*self._real(base), L)
 
     def _padre_letra(self, base):
         base = tuple(base)
-        return os.path.join(self.c, base[0]) if self.modo_letra == "antes" and len(base) > 1 else os.path.join(self.c, *base)
+        if self.modo_letra == "antes" and len(base) > 1:
+            return self._abs(*base[:1])
+        return self._abs(*base)
 
     def _letras_de(self, base):
         return carpetas_letra(self._padre_letra(base))
@@ -177,7 +248,7 @@ class Convencion:
     def ruta(self, base, *resto, _nueva=True):
         """Ruta relativa a CONSTRUCTIVOS: base (ej. ('TIPICOS','PDF')) + carpeta de letra si la obra tiene varias + resto."""
         if not self.multi:
-            return os.path.join(*base, *resto)
+            return os.path.join(*self._real(base), *resto)
         return os.path.join(self._unir(base, self.letra_en(base, _nueva)), *resto)
 
     def fase_dir(self, n, cat):

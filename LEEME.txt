@@ -1,5 +1,15 @@
 APP FERMA - Carga de fases (exportar, imprimir y subir)
-Versión 0.11 · 26/11/2026 · La mantiene MB
+Versión 0.12 · 01/12/2026 · La mantiene MB
+(0.12: - Carpetas del servidor escritas distinto: si 3-INGENIERÍA, CONSTRUCTIVOS, SUBMATERIALES, TIPICOS, PDF, CNC,
+         etc. tienen otros espacios, tildes, guiones o mayúsculas (ej. "CO NSTRUCTIVOS"), la app las encuentra
+         igual y lo avisa en el plan. Antes decía "Encontré 0 carpetas CONSTRUCTIVOS" o creaba otra carpeta al lado.
+       - Si una carpeta parece mal escrita (una letra de más, de menos o cambiada, ej. "SUBMATERILES"), la app
+         FRENA y no sube nada: hay que renombrarla o avisar a MB. Nunca crea otra carpeta al lado.
+       - Bulones: usa la carpeta que tenga la obra (BULONES, REPORTE DE BULONES, REPORTE BULONES, REPORTES DE
+         BULONES...). Antes, en esas obras podía crear una REPORTE DE BULONES nueva.
+       - Instalar las macros de Tekla desde la app ya no falla cuando la app se abre desde el Drive
+         (antes frenaba con "el argumento ... instalar_macros.ps1 ... no existe").
+       - Para actualizar: cerrá la app y volvé a abrirla desde esta carpeta (debe decir versión 0.12).)
 (0.11: - Submateriales sin plano (ej. bp, bend plate): si a algunos les falta el plano en Tekla, la app los lista
          en un cartel y pregunta si seguís sin ellos. Con el sí, esas piezas no van (ni PDF ni CNC).
          Un típico sin plano, o un plano sin revisión o desactualizado, sigue frenando.
