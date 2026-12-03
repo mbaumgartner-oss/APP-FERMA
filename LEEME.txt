@@ -1,5 +1,14 @@
 APP FERMA - Carga de fases (exportar, imprimir y subir)
-Versión 0.12 · 01/12/2026 · La mantiene MB
+Versión 0.13 · 03/12/2026 · La mantiene MB
+(0.13: - Conviene usar la app desde TU PC y no desde el Drive (el Drive la hace lenta). Si la abrís desde esta
+         carpeta, la app ofrece instalarse en tu PC (%LOCALAPPDATA%\Programs\App Ferma, unos 27 MB) y crea el acceso
+         directo «App Ferma» en el Escritorio. Desde ahí, abrila siempre con ese acceso directo.
+       - Aviso de versión nueva: al abrir, la app se fija si MB publicó una versión nueva y pregunta si la descarga.
+         Con el sí, la baja, se cierra y se vuelve a abrir sola. Guarda solo la versión anterior, por si hay que volver
+         atrás (no se junta basura en el disco).
+       - El ícono de Ferma aparece en la ventana, en la barra de tareas y en todos los carteles (antes, una pluma).
+       - Pesa la tercera parte (de 75 MB a 27 MB): abre y se instala más rápido.
+       - Si el antivirus frena la actualización: bajala a mano de esta carpeta o avisale a MB.)
 (0.12 - actualización del 01/12 a la tarde. Para tomarla, cerrá la app y volvé a abrirla:
        - Subir reconoce el reporte de submateriales o de peso por su contenido, igual que Exportar. Antes, si en
          "Elegir reportes para esta obra" se usaba otra plantilla (ej. "NSM_REPORTE DE PARTES Y CLASIFICACION"),
